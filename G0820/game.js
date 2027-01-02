@@ -26,6 +26,11 @@
   const TARGET_STRIPE_MAX = 0.65;
   const MELT_THRESHOLD = 0.92;
 
+  const LEVEL_CONSTRAINTS = {
+    1: { pyrometerCount: 2, draftCount: 0, draftForceReposition: false, heatRate: 0.051 },
+    2: { pyrometerCount: 4, draftCount: 3, draftForceReposition: true, heatRate: 0.062 }
+  };
+
   const FILAMENTS = [
     { name: "CRIMSON", symbol: "▲", color: "#ff4d38", glow: "rgba(255, 77, 56, 0.5)" },
     { name: "AMBER", symbol: "◆", color: "#ffb833", glow: "rgba(255, 184, 51, 0.5)" },
@@ -141,7 +146,8 @@
             { x: 480, y: 183 }
           ];
 
-    const count = roomNum === 1 ? 2 : 4;
+    const constraints = LEVEL_CONSTRAINTS[roomNum] || LEVEL_CONSTRAINTS[2];
+    const count = constraints.pyrometerCount;
     const openingTargets = [0, 1, 2, 3, 0];
     const openingHeats = [0.2, 0.25, 0.2, 0.25, 0.2];
     pyrometers = [];
@@ -174,7 +180,7 @@
     }
 
     // Keep later hazards (dying charcoal drafts) inactive in introductory room 1
-    const draftCount = roomNum === 1 ? 0 : 2 + Math.min(roomNum - 1, 5);
+    const draftCount = constraints.draftCount;
     drafts = [];
     for (let i = 0; i < draftCount; i++) {
       const angle = Math.random() * Math.PI * 2;
@@ -438,8 +444,9 @@
         allRegulated = false;
         const nearPlayer = Math.hypot(player.x - p.x, player.y - p.y) <= player.r + p.r;
         p.state = nearPlayer ? "selected" : "idle";
-        // Temperature drift in Level 1+
-        p.heat += dt * (0.045 + room * 0.006);
+        // Temperature drift using per-level constraint
+        const constraints = LEVEL_CONSTRAINTS[room] || LEVEL_CONSTRAINTS[2];
+        p.heat += dt * constraints.heatRate;
         if (p.heat >= MELT_THRESHOLD) {
           triggerGameOver("A fragile kiln core melted past the melt threshold!");
           return;
