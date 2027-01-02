@@ -18,21 +18,25 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 12px;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
 }
 
 .hud-bar {
-  width: 900px;
-  max-width: 96vw;
+  width: min(96vw, calc((100vh - 130px) * 16 / 9));
   display: flex;
   justify-content: space-between;
   align-items: center;
   background: #1e1512;
   border: 2px solid #4a2e22;
   border-radius: 8px;
-  padding: 8px 16px;
+  padding: 6px 14px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  flex-shrink: 0;
 }
 
 .hud-item {
@@ -64,14 +68,14 @@ body {
 
 .canvas-wrap {
   position: relative;
-  width: 900px;
-  max-width: 96vw;
-  aspect-ratio: 3 / 2;
+  width: min(96vw, calc((100vh - 130px) * 16 / 9));
+  aspect-ratio: 16 / 9;
   border: 3px solid #5c3828;
   border-radius: 10px;
   overflow: hidden;
   background: #17100d;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
+  flex-shrink: 0;
 }
 
 canvas {
@@ -170,4 +174,38 @@ button:active {
   font-size: 20px;
   color: #ffd79a;
   font-weight: 700;
+}
+
+.bottom-bar {
+  width: min(96vw, calc((100vh - 130px) * 16 / 9));
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: #1e1512;
+  border: 2px solid #4a2e22;
+  border-radius: 8px;
+  padding: 6px 14px;
+  flex-shrink: 0;
+}
+
+.bottom-instructions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #c9ab94;
+}
+
+.gravity-note {
+  color: #ffcf87;
+  font-weight: 600;
+}
+
+.retry-btn {
+  margin-top: 0;
+  padding: 6px 16px;
+  font-size: 13px;
+  flex-shrink: 0;
 }

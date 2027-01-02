@@ -32,7 +32,7 @@
     </header>
 
     <div class="canvas-wrap">
-      <canvas id="gameCanvas" width="900" height="600"></canvas>
+      <canvas id="gameCanvas" width="960" height="540"></canvas>
 
       <div id="overlay-start" class="overlay active">
         <h1>EMBER PYROMETER</h1>
@@ -57,6 +57,15 @@
         <button id="restartBtn" type="button">Reignite Forge</button>
       </div>
     </div>
+    <footer class="bottom-bar">
+      <div class="bottom-instructions">
+        <span><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> Move</span>
+        <span><kbd>W</kbd> / <kbd>↑</kbd> / <kbd>Space</kbd> Jump</span>
+        <span><kbd>E</kbd> / <kbd>Shift</kbd> / Click Pyrometer: Match Filament</span>
+        <span class="gravity-note">Every 5th action shifts gravity 90° CW</span>
+      </div>
+      <button id="retryBtn" class="retry-btn" type="button">Retry</button>
+    </footer>
   </main>
 
   <script src="game.js"></script>

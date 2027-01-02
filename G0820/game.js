@@ -4,6 +4,7 @@
 
   const startBtn = document.getElementById("startBtn");
   const restartBtn = document.getElementById("restartBtn");
+  const retryBtn = document.getElementById("retryBtn");
   const overlayStart = document.getElementById("overlay-start");
   const overlayGameOver = document.getElementById("overlay-gameover");
   const gameOverReason = document.getElementById("gameover-reason");
@@ -94,20 +95,20 @@
       { x: 0, y: H - WALL, w: W, h: WALL },
       { x: 0, y: 0, w: WALL, h: H },
       { x: W - WALL, y: 0, w: WALL, h: H },
-      // Inner anvil & bellows ledges
-      { x: 170, y: 170, w: 170, h: 20 },
-      { x: 560, y: 170, w: 170, h: 20 },
-      { x: 365, y: 290, w: 170, h: 20 },
-      { x: 170, y: 410, w: 170, h: 20 },
-      { x: 560, y: 410, w: 170, h: 20 }
+      // Inner anvil & bellows ledges (960x540 playfield)
+      { x: 180, y: 150, w: 180, h: 20 },
+      { x: 600, y: 150, w: 180, h: 20 },
+      { x: 390, y: 260, w: 180, h: 20 },
+      { x: 180, y: 370, w: 180, h: 20 },
+      { x: 600, y: 370, w: 180, h: 20 }
     ];
 
     const spots = [
-      { x: 255, y: 138 },
-      { x: 645, y: 138 },
-      { x: 450, y: 258 },
-      { x: 255, y: 378 },
-      { x: 645, y: 378 }
+      { x: 270, y: 118 },
+      { x: 690, y: 118 },
+      { x: 480, y: 228 },
+      { x: 270, y: 338 },
+      { x: 690, y: 338 }
     ];
 
     const count = Math.min(3 + Math.floor((roomNum - 1) / 2), 5);
@@ -246,6 +247,41 @@
 
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
+  retryBtn.addEventListener("click", startGame);
+
+  function getCanvasPointerPos(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (clientX - rect.left) * (canvas.width / rect.width),
+      y: (clientY - rect.top) * (canvas.height / rect.height)
+    };
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (state !== "playing") return;
+    const pos = getCanvasPointerPos(e.clientX, e.clientY);
+    let matched = false;
+    for (const p of pyrometers) {
+      if (p.regulated) continue;
+      if (Math.hypot(pos.x - p.x, pos.y - p.y) <= p.r + 18) {
+        if (p.targetIdx === filamentIndex) {
+          p.regulated = true;
+          score += 100 + Math.round((1 - p.heat) * 50);
+          spawnBurst(p.x, p.y, FILAMENTS[filamentIndex].color, 22);
+          matched = true;
+          break;
+        } else {
+          p.heat = Math.min(1, p.heat + 0.12);
+          spawnBurst(p.x, p.y, "#ff3b2f", 10);
+        }
+      }
+    }
+    if (!matched) {
+      filamentIndex = (filamentIndex + 1) % FILAMENTS.length;
+    }
+    registerAction();
+    updateHUD();
+  });
 
   function resolveCollisions() {
     const g = GRAVITY_DIRS[gravityIndex];
