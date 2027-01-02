@@ -28,3 +28,23 @@ Single-screen 2D action puzzle game in HTML5 Canvas and vanilla JavaScript.
 | **Three Restarts** | `Play Again` (`#restartBtn`), `Retry` (`#retryBtn`), and `R` (`KeyR`) all call `startGame()`, restoring L1 (`room = 1`) without adding another `requestAnimationFrame` loop. | Verified by code inspection |
 | **Live Browser Playback** | Interactive run in Chrome DevTools across both stages. | **Unrun** (`chrome_devtools` MCP server unavailable in this session) |
 
+## Static Release Notes
+
+### Controls
+- **Move**: `A` / `D` or `←` / `→` (relative to current gravity)
+- **Jump**: `W` / `↑` / `Space` (counts as 1 action)
+- **Match / Cycle Filament**: `E` / `Shift` (within pyrometer sprite bounds) or **Click Pyrometer** (counts as 1 action)
+- **Restart**: `Retry` / `Play Again` button or `R` key
+- **Audio**: `Mute` / `Unmute` button
+
+### Winning Steps
+1. **Level 1**: Click `Start Forge`. Match both pyrometer nodes (`CRIMSON ▲`, `AMBER ◆`) before their heat reaches the red melt threshold (`0.92`). Click `Next Level` on the `KILN REGULATED` overlay.
+2. **Level 2**: Match all 4 pyrometer nodes while repositioning around active dying charcoal drafts (`warning` → `active` → `recovery`) and 90° clockwise gravity shifts every 5th action.
+
+### AI Assistance & Team Changes
+- Built iteratively with AI assistance in `G0820/` (`index.html`, `style.css`, `game.js`, `README.md`) using relative paths and zero external dependencies.
+
+### Open Issues
+- Live browser playback in Chrome DevTools was not run in this session (`chrome_devtools` MCP server unavailable); verify locally by opening `G0820/index.html` or serving `G0820/` over HTTP.
+
+
