@@ -191,7 +191,9 @@
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         r: 18,
-        phase: Math.random() * Math.PI * 2
+        phase: Math.random() * Math.PI * 2,
+        hazardState: "warning", // "warning" | "active" | "recovery"
+        hazardTimer: 1.2
       });
     }
   }
@@ -460,9 +462,23 @@
       return;
     }
 
-    // Update dying charcoal drafts
+    // Update dying charcoal drafts (warning -> active -> recovery)
     for (const d of drafts) {
       d.phase += dt * 4;
+      d.hazardTimer -= dt;
+      if (d.hazardTimer <= 0) {
+        if (d.hazardState === "warning") {
+          d.hazardState = "active";
+          d.hazardTimer = 2.0;
+        } else if (d.hazardState === "active") {
+          d.hazardState = "recovery";
+          d.hazardTimer = 1.4;
+        } else {
+          d.hazardState = "warning";
+          d.hazardTimer = 1.2;
+        }
+      }
+
       d.x += d.vx * dt;
       d.y += d.vy * dt;
 
@@ -475,10 +491,10 @@
         d.y = Math.max(WALL + d.r, Math.min(H - WALL - d.r, d.y));
       }
 
-      if (player.invuln <= 0) {
+      if (d.hazardState === "active" && player.invuln <= 0) {
         const dist = Math.hypot(player.x - d.x, player.y - d.y);
         if (dist < player.r + d.r - 4) {
-          triggerGameOver("You were caught in a dying charcoal draft!");
+          triggerGameOver("You were caught in an active dying charcoal draft!");
           return;
         }
       }
@@ -615,17 +631,41 @@
       ctx.restore();
     }
 
-    // Dying charcoal drafts
+    // Dying charcoal drafts (warning, active, recovery)
     for (const d of drafts) {
       const pulse = 1 + Math.sin(d.phase) * 0.14;
       ctx.save();
-      ctx.beginPath();
-      ctx.arc(d.x, d.y, d.r * pulse, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(60, 52, 50, 0.75)";
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255, 95, 45, 0.65)";
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      if (d.hazardState === "warning") {
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r * 1.25 * pulse, 0, Math.PI * 2);
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = "#ffb833";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(80, 60, 48, 0.55)";
+        ctx.fill();
+      } else if (d.hazardState === "active") {
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r * pulse, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(180, 48, 32, 0.82)";
+        ctx.fill();
+        ctx.strokeStyle = "#ff5e42";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else {
+        // recovery window
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r * 0.9, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(60, 56, 54, 0.38)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(140, 130, 125, 0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
