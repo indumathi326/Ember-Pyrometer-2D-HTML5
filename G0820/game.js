@@ -21,10 +21,10 @@
   const WALL = 28;
 
   const FILAMENTS = [
-    { name: "CRIMSON", color: "#ff4d38", glow: "rgba(255, 77, 56, 0.5)" },
-    { name: "AMBER", color: "#ffb833", glow: "rgba(255, 184, 51, 0.5)" },
-    { name: "COBALT", color: "#4cc9ff", glow: "rgba(76, 201, 255, 0.5)" },
-    { name: "EMERALD", color: "#4dff9e", glow: "rgba(77, 255, 158, 0.5)" }
+    { name: "CRIMSON", symbol: "▲", color: "#ff4d38", glow: "rgba(255, 77, 56, 0.5)" },
+    { name: "AMBER", symbol: "◆", color: "#ffb833", glow: "rgba(255, 184, 51, 0.5)" },
+    { name: "COBALT", symbol: "●", color: "#4cc9ff", glow: "rgba(76, 201, 255, 0.5)" },
+    { name: "EMERALD", symbol: "■", color: "#4dff9e", glow: "rgba(77, 255, 158, 0.5)" }
   ];
 
   // 0: Down, 1: Left, 2: Up, 3: Right (90 deg clockwise each step)
@@ -202,12 +202,35 @@
     hudGravity.textContent = `${GRAVITY_DIRS[gravityIndex].name} (${actionsUntilShift})`;
 
     const fil = FILAMENTS[filamentIndex];
-    hudFilament.textContent = fil.name;
+    hudFilament.textContent = `${fil.name} ${fil.symbol}`;
     hudFilament.style.borderColor = fil.color;
     hudFilament.style.color = fil.color;
 
     const activeCores = pyrometers.filter((p) => !p.regulated).length;
     hudCores.textContent = `${activeCores} / ${pyrometers.length}`;
+  }
+
+  function triggerPyrometerAction(targetPyrometer) {
+    let matched = false;
+    if (targetPyrometer && !targetPyrometer.regulated) {
+      if (targetPyrometer.targetIdx === filamentIndex) {
+        targetPyrometer.regulated = true;
+        targetPyrometer.state = "completed";
+        firstInteractionDone = true;
+        score += 100 + Math.round((1 - targetPyrometer.heat) * 50);
+        spawnBurst(targetPyrometer.x, targetPyrometer.y, FILAMENTS[filamentIndex].color, 22);
+        matched = true;
+      } else {
+        targetPyrometer.heat = Math.min(1, targetPyrometer.heat + 0.12);
+        spawnBurst(targetPyrometer.x, targetPyrometer.y, "#ff3b2f", 10);
+      }
+    }
+
+    if (!matched) {
+      filamentIndex = (filamentIndex + 1) % FILAMENTS.length;
+    }
+    registerAction();
+    updateHUD();
   }
 
   function handleActionKey(code) {
@@ -223,34 +246,10 @@
         updateHUD();
       }
     } else if (code === "KeyE" || code === "ShiftLeft" || code === "ShiftRight") {
-      // Check if near a pyrometer to match; otherwise cycle filament color
-      let matched = false;
-      for (const p of pyrometers) {
-        if (p.regulated) continue;
-        const dx = player.x - p.x;
-        const dy = player.y - p.y;
-        if (Math.hypot(dx, dy) <= p.r + player.r + 16) {
-          if (p.targetIdx === filamentIndex) {
-            p.regulated = true;
-            p.state = "completed";
-            firstInteractionDone = true;
-            score += 100 + Math.round((1 - p.heat) * 50);
-            spawnBurst(p.x, p.y, FILAMENTS[filamentIndex].color, 22);
-            matched = true;
-            break;
-          } else {
-            // Wrong filament spikes heat slightly
-            p.heat = Math.min(1, p.heat + 0.12);
-            spawnBurst(p.x, p.y, "#ff3b2f", 10);
-          }
-        }
-      }
-
-      if (!matched) {
-        filamentIndex = (filamentIndex + 1) % FILAMENTS.length;
-      }
-      registerAction();
-      updateHUD();
+      const nearby = pyrometers.find(
+        (p) => !p.regulated && Math.hypot(player.x - p.x, player.y - p.y) <= p.r + player.r + 16
+      );
+      triggerPyrometerAction(nearby || null);
     }
   }
 
@@ -268,6 +267,12 @@
     keys[e.code] = false;
   });
 
+  window.addEventListener("blur", () => {
+    for (const k in keys) {
+      keys[k] = false;
+    }
+  });
+
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
   retryBtn.addEventListener("click", startGame);
@@ -283,29 +288,10 @@
   canvas.addEventListener("pointerdown", (e) => {
     if (state !== "playing") return;
     const pos = getCanvasPointerPos(e.clientX, e.clientY);
-    let matched = false;
-    for (const p of pyrometers) {
-      if (p.regulated) continue;
-      if (Math.hypot(pos.x - p.x, pos.y - p.y) <= p.r + 18) {
-        if (p.targetIdx === filamentIndex) {
-          p.regulated = true;
-          p.state = "completed";
-          firstInteractionDone = true;
-          score += 100 + Math.round((1 - p.heat) * 50);
-          spawnBurst(p.x, p.y, FILAMENTS[filamentIndex].color, 22);
-          matched = true;
-          break;
-        } else {
-          p.heat = Math.min(1, p.heat + 0.12);
-          spawnBurst(p.x, p.y, "#ff3b2f", 10);
-        }
-      }
-    }
-    if (!matched) {
-      filamentIndex = (filamentIndex + 1) % FILAMENTS.length;
-    }
-    registerAction();
-    updateHUD();
+    const clicked = pyrometers.find(
+      (p) => !p.regulated && Math.hypot(pos.x - p.x, pos.y - p.y) <= p.r + 18
+    );
+    triggerPyrometerAction(clicked || null);
   });
 
   function resolveCollisions() {
@@ -501,11 +487,12 @@
         ctx.stroke();
       }
 
-      // Center filament dot / completed core
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.state === "completed" ? 8 : 6, 0, Math.PI * 2);
+      // Center filament symbol / completed core
+      ctx.font = "700 14px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
       ctx.fillStyle = p.state === "completed" ? "#4dff9e" : fil.color;
-      ctx.fill();
+      ctx.fillText(p.state === "completed" ? "✓" : fil.symbol, p.x, p.y + 1);
       ctx.restore();
     }
 
