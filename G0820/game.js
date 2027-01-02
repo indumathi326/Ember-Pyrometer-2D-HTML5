@@ -6,6 +6,7 @@
   const restartBtn = document.getElementById("restartBtn");
   const nextBtn = document.getElementById("nextBtn");
   const retryBtn = document.getElementById("retryBtn");
+  const muteBtn = document.getElementById("muteBtn");
   const overlayStart = document.getElementById("overlay-start");
   const overlayGameOver = document.getElementById("overlay-gameover");
   const gameOverTitle = document.getElementById("gameover-title");
@@ -60,6 +61,73 @@
   let shiftFlash = 0;
   let filamentIndex = 0;
   let firstInteractionDone = false;
+  let audioCtx = null;
+  let isMuted = false;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+
+  function playCue(type) {
+    if (isMuted) return;
+    ensureAudio();
+    if (!audioCtx) return;
+
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === "match") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(780, now + 0.14);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    } else if (type === "invalid") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(170, now);
+      osc.frequency.exponentialRampToValueAtTime(125, now + 0.14);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    } else if (type === "gravity") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(260, now);
+      osc.frequency.exponentialRampToValueAtTime(180, now + 0.22);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    } else if (type === "win") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(523, now);
+      osc.frequency.setValueAtTime(659, now + 0.08);
+      osc.frequency.setValueAtTime(784, now + 0.16);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      osc.start(now);
+      osc.stop(now + 0.33);
+    } else if (type === "melt") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(95, now + 0.28);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.start(now);
+      osc.stop(now + 0.31);
+    }
+  }
 
   const player = {
     x: W / 2,
@@ -82,6 +150,7 @@
       gravityIndex = (gravityIndex + 1) % 4;
       actionsUntilShift = 5;
       shiftFlash = 0.6;
+      playCue("gravity");
       spawnBurst(player.x, player.y, "#ffb347", 18);
     }
   }
@@ -267,6 +336,7 @@
     finalScoreEl.textContent = String(score);
     nextBtn.style.display = won && room === 1 ? "inline-block" : "none";
     overlayGameOver.classList.add("active");
+    playCue(won ? "win" : "melt");
   }
 
   function triggerGameOver(reason) {
@@ -297,6 +367,7 @@
         targetPyrometer.successPulse = 1.0;
         firstInteractionDone = true;
         score += 100 + Math.round((1 - targetPyrometer.heat) * 50);
+        playCue("match");
         if (!prefersReducedMotion) {
           spawnBurst(targetPyrometer.x, targetPyrometer.y, FILAMENTS[filamentIndex].color, 22);
         }
@@ -304,6 +375,7 @@
       } else {
         targetPyrometer.heat = Math.min(1, targetPyrometer.heat + 0.12);
         targetPyrometer.invalidShake = 1.0;
+        playCue("invalid");
         if (!prefersReducedMotion) {
           spawnBurst(targetPyrometer.x, targetPyrometer.y, "#ff3b2f", 10);
         }
@@ -368,6 +440,10 @@
   restartBtn.addEventListener("click", startGame);
   nextBtn.addEventListener("click", startNextLevel);
   retryBtn.addEventListener("click", startGame);
+  muteBtn.addEventListener("click", () => {
+    isMuted = !isMuted;
+    muteBtn.textContent = isMuted ? "Unmute" : "Mute";
+  });
 
   function getCanvasPointerPos(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
