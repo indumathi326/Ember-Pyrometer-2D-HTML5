@@ -45,6 +45,7 @@
   let actionsUntilShift = 5;
   let shiftFlash = 0;
   let filamentIndex = 0;
+  let firstInteractionDone = false;
 
   const player = {
     x: W / 2,
@@ -111,7 +112,7 @@
       { x: 690, y: 338 }
     ];
 
-    const count = Math.min(3 + Math.floor((roomNum - 1) / 2), 5);
+    const count = roomNum === 1 ? 2 : Math.min(3 + Math.floor((roomNum - 2) / 2), 5);
     pyrometers = [];
     for (let i = 0; i < count; i++) {
       const s = spots[i];
@@ -125,7 +126,8 @@
       });
     }
 
-    const draftCount = 2 + Math.min(roomNum, 5);
+    // Keep later hazards (dying charcoal drafts) inactive in introductory room 1
+    const draftCount = roomNum === 1 ? 0 : 2 + Math.min(roomNum - 1, 5);
     drafts = [];
     for (let i = 0; i < draftCount; i++) {
       const angle = Math.random() * Math.PI * 2;
@@ -148,6 +150,7 @@
     actionsUntilShift = 5;
     shiftFlash = 0;
     filamentIndex = 0;
+    firstInteractionDone = false;
     particles = [];
 
     player.x = W / 2;
@@ -211,6 +214,7 @@
         if (Math.hypot(dx, dy) <= p.r + player.r + 16) {
           if (p.targetIdx === filamentIndex) {
             p.regulated = true;
+            firstInteractionDone = true;
             score += 100 + Math.round((1 - p.heat) * 50);
             spawnBurst(p.x, p.y, FILAMENTS[filamentIndex].color, 22);
             matched = true;
@@ -266,6 +270,7 @@
       if (Math.hypot(pos.x - p.x, pos.y - p.y) <= p.r + 18) {
         if (p.targetIdx === filamentIndex) {
           p.regulated = true;
+          firstInteractionDone = true;
           score += 100 + Math.round((1 - p.heat) * 50);
           spawnBurst(p.x, p.y, FILAMENTS[filamentIndex].color, 22);
           matched = true;
@@ -402,20 +407,23 @@
   }
 
   function draw() {
-    // Blacksmith bellows room background
-    ctx.fillStyle = "#17100d";
+    // Low-contrast blacksmith bellows room background
+    ctx.fillStyle = "#110c0a";
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle hearth grid
-    ctx.strokeStyle = "rgba(255, 130, 60, 0.06)";
+    // Subtle stone arch & bellows silhouettes (muted background layer)
+    ctx.fillStyle = "#19110e";
+    ctx.fillRect(90, 60, 150, H - 120);
+    ctx.fillRect(W - 240, 60, 150, H - 120);
+    ctx.strokeStyle = "rgba(255, 130, 60, 0.045)";
     ctx.lineWidth = 1;
-    for (let x = WALL; x < W - WALL; x += 45) {
+    for (let x = WALL; x < W - WALL; x += 48) {
       ctx.beginPath();
       ctx.moveTo(x, WALL);
       ctx.lineTo(x, H - WALL);
       ctx.stroke();
     }
-    for (let y = WALL; y < H - WALL; y += 45) {
+    for (let y = WALL; y < H - WALL; y += 48) {
       ctx.beginPath();
       ctx.moveTo(WALL, y);
       ctx.lineTo(W - WALL, y);
@@ -427,11 +435,11 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    // Platforms & walls
+    // High-contrast usable platforms & walls
     for (const plat of platforms) {
-      ctx.fillStyle = "#3b241a";
+      ctx.fillStyle = "#4d2f22";
       ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-      ctx.strokeStyle = "#6e4432";
+      ctx.strokeStyle = "#a86c4c";
       ctx.lineWidth = 2;
       ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
     }
@@ -462,6 +470,22 @@
       ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
       ctx.fillStyle = p.regulated ? "#4dff9e" : fil.color;
       ctx.fill();
+      ctx.restore();
+    }
+
+    // Short hint on first interaction
+    if (!firstInteractionDone && state === "playing" && pyrometers.length > 0) {
+      const target = pyrometers[0];
+      ctx.save();
+      ctx.font = "600 13px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(20, 13, 10, 0.85)";
+      ctx.fillRect(target.x - 110, target.y - 54, 220, 24);
+      ctx.strokeStyle = "#ffcf87";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(target.x - 110, target.y - 54, 220, 24);
+      ctx.fillStyle = "#ffcf87";
+      ctx.fillText("Press E or Click to match filament", target.x, target.y - 38);
       ctx.restore();
     }
 
