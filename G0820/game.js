@@ -113,16 +113,34 @@
     ];
 
     const count = roomNum === 1 ? 2 : Math.min(3 + Math.floor((roomNum - 2) / 2), 5);
+    const openingTargets = [0, 1, 2, 3, 0];
+    const openingHeats = [0.2, 0.25, 0.2, 0.25, 0.2];
     pyrometers = [];
     for (let i = 0; i < count; i++) {
       const s = spots[i];
+      const initialTargetIdx =
+        roomNum === 1 ? openingTargets[i] : Math.floor(Math.random() * FILAMENTS.length);
+      const initialHeat =
+        roomNum === 1 ? openingHeats[i] : 0.15 + Math.random() * 0.2;
       pyrometers.push({
         x: s.x,
         y: s.y,
+        shape: "circle",
         r: 22,
-        targetIdx: Math.floor(Math.random() * FILAMENTS.length),
-        heat: 0.15 + Math.random() * 0.2, // 0..1 (1 = melt!)
-        regulated: false
+        state: "idle", // "idle" | "selected" | "completed"
+        targetIdx: initialTargetIdx,
+        heat: initialHeat, // 0..1 (1 = melt!)
+        regulated: false,
+        resetValue: {
+          x: s.x,
+          y: s.y,
+          shape: "circle",
+          r: 22,
+          state: "idle",
+          targetIdx: initialTargetIdx,
+          heat: initialHeat,
+          regulated: false
+        }
       });
     }
 
@@ -214,6 +232,7 @@
         if (Math.hypot(dx, dy) <= p.r + player.r + 16) {
           if (p.targetIdx === filamentIndex) {
             p.regulated = true;
+            p.state = "completed";
             firstInteractionDone = true;
             score += 100 + Math.round((1 - p.heat) * 50);
             spawnBurst(p.x, p.y, FILAMENTS[filamentIndex].color, 22);
@@ -270,6 +289,7 @@
       if (Math.hypot(pos.x - p.x, pos.y - p.y) <= p.r + 18) {
         if (p.targetIdx === filamentIndex) {
           p.regulated = true;
+          p.state = "completed";
           firstInteractionDone = true;
           score += 100 + Math.round((1 - p.heat) * 50);
           spawnBurst(p.x, p.y, FILAMENTS[filamentIndex].color, 22);
@@ -349,11 +369,15 @@
 
     resolveCollisions();
 
-    // Update pyrometers (fragile cores heat up over time)
+    // Update pyrometers (fragile cores heat up over time, track idle/selected/completed)
     let allRegulated = true;
     for (const p of pyrometers) {
-      if (!p.regulated) {
+      if (p.regulated) {
+        p.state = "completed";
+      } else {
         allRegulated = false;
+        const nearPlayer = Math.hypot(player.x - p.x, player.y - p.y) <= p.r + player.r + 16;
+        p.state = nearPlayer ? "selected" : "idle";
         p.heat += dt * (0.045 + room * 0.006);
         if (p.heat >= 1) {
           triggerGameOver("A fragile kiln core melted under unregulated heat!");
@@ -444,20 +468,32 @@
       ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
     }
 
-    // Pyrometers
+    // Pyrometers (distinct idle, selected, and completed states)
     for (const p of pyrometers) {
       const fil = FILAMENTS[p.targetIdx];
       ctx.save();
+
+      if (p.state === "selected") {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r + 7, 0, Math.PI * 2);
+        ctx.strokeStyle = "#fff2cc";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fillStyle = p.regulated ? "#1f3327" : "#261814";
+      ctx.fillStyle =
+        p.state === "completed" ? "#1f3327" : p.state === "selected" ? "#36221b" : "#261814";
       ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = p.regulated ? "#4dff9e" : fil.color;
+      ctx.lineWidth = p.state === "selected" ? 4 : 3;
+      ctx.strokeStyle = p.state === "completed" ? "#4dff9e" : fil.color;
       ctx.stroke();
 
-      // Core heat ring
-      if (!p.regulated) {
+      // Core heat ring (idle & selected)
+      if (p.state !== "completed") {
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r - 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.heat);
         ctx.strokeStyle = p.heat > 0.75 ? "#ff2e2e" : "#ffd27d";
@@ -465,10 +501,10 @@
         ctx.stroke();
       }
 
-      // Center filament dot
+      // Center filament dot / completed core
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
-      ctx.fillStyle = p.regulated ? "#4dff9e" : fil.color;
+      ctx.arc(p.x, p.y, p.state === "completed" ? 8 : 6, 0, Math.PI * 2);
+      ctx.fillStyle = p.state === "completed" ? "#4dff9e" : fil.color;
       ctx.fill();
       ctx.restore();
     }
