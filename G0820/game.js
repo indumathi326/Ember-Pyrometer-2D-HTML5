@@ -19,6 +19,9 @@
   const W = canvas.width;
   const H = canvas.height;
   const WALL = 28;
+  const TARGET_STRIPE_MIN = 0.45;
+  const TARGET_STRIPE_MAX = 0.65;
+  const MELT_THRESHOLD = 0.92;
 
   const FILAMENTS = [
     { name: "CRIMSON", symbol: "▲", color: "#ff4d38", glow: "rgba(255, 77, 56, 0.5)" },
@@ -364,9 +367,10 @@
         allRegulated = false;
         const nearPlayer = Math.hypot(player.x - p.x, player.y - p.y) <= p.r + player.r + 16;
         p.state = nearPlayer ? "selected" : "idle";
+        // Temperature drift in Level 1+
         p.heat += dt * (0.045 + room * 0.006);
-        if (p.heat >= 1) {
-          triggerGameOver("A fragile kiln core melted under unregulated heat!");
+        if (p.heat >= MELT_THRESHOLD) {
+          triggerGameOver("A fragile kiln core melted past the melt threshold!");
           return;
         }
       }
@@ -478,12 +482,35 @@
       ctx.strokeStyle = p.state === "completed" ? "#4dff9e" : fil.color;
       ctx.stroke();
 
-      // Core heat ring (idle & selected)
+      // Temperature drift arc, target stripe, and separate melt threshold
       if (p.state !== "completed") {
+        // Target stripe band
+        const tStart = -Math.PI / 2 + Math.PI * 2 * TARGET_STRIPE_MIN;
+        const tEnd = -Math.PI / 2 + Math.PI * 2 * TARGET_STRIPE_MAX;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r - 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.heat);
+        ctx.arc(p.x, p.y, p.r - 6, tStart, tEnd);
+        ctx.strokeStyle = "rgba(77, 255, 158, 0.55)";
+        ctx.lineWidth = 6;
+        ctx.stroke();
+
+        // Current temperature drift arc
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r - 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, p.heat));
         ctx.strokeStyle = p.heat > 0.75 ? "#ff2e2e" : "#ffd27d";
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Separate melt threshold tick
+        const meltAngle = -Math.PI / 2 + Math.PI * 2 * MELT_THRESHOLD;
+        const mx1 = p.x + Math.cos(meltAngle) * (p.r - 10);
+        const my1 = p.y + Math.sin(meltAngle) * (p.r - 10);
+        const mx2 = p.x + Math.cos(meltAngle) * (p.r - 2);
+        const my2 = p.y + Math.sin(meltAngle) * (p.r - 2);
+        ctx.beginPath();
+        ctx.moveTo(mx1, my1);
+        ctx.lineTo(mx2, my2);
+        ctx.strokeStyle = "#ff2e2e";
+        ctx.lineWidth = 3;
         ctx.stroke();
       }
 
