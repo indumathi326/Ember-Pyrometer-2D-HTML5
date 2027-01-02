@@ -12,6 +12,7 @@
 
   const hudRoom = document.getElementById("hud-room");
   const hudScore = document.getElementById("hud-score");
+  const hudTime = document.getElementById("hud-time");
   const hudGravity = document.getElementById("hud-gravity");
   const hudFilament = document.getElementById("hud-filament");
   const hudCores = document.getElementById("hud-cores");
@@ -44,6 +45,7 @@
 
   let room = 1;
   let score = 0;
+  let elapsedTime = 0;
   let gravityIndex = 0;
   let actionsUntilShift = 5;
   let shiftFlash = 0;
@@ -167,6 +169,7 @@
   function resetGame() {
     room = 1;
     score = 0;
+    elapsedTime = 0;
     gravityIndex = 0;
     actionsUntilShift = 5;
     shiftFlash = 0;
@@ -194,6 +197,7 @@
 
   function triggerGameOver(reason) {
     state = "gameover";
+    updateHUD();
     gameOverReason.textContent = reason;
     finalScoreEl.textContent = String(score);
     overlayGameOver.classList.add("active");
@@ -202,6 +206,7 @@
   function updateHUD() {
     hudRoom.textContent = String(room);
     hudScore.textContent = String(score);
+    hudTime.textContent = `${elapsedTime.toFixed(1)}s`;
     hudGravity.textContent = `${GRAVITY_DIRS[gravityIndex].name} (${actionsUntilShift})`;
 
     const fil = FILAMENTS[filamentIndex];
@@ -209,8 +214,8 @@
     hudFilament.style.borderColor = fil.color;
     hudFilament.style.color = fil.color;
 
-    const activeCores = pyrometers.filter((p) => !p.regulated).length;
-    hudCores.textContent = `${activeCores} / ${pyrometers.length}`;
+    const regulatedCount = pyrometers.filter((p) => p.regulated).length;
+    hudCores.textContent = `${regulatedCount} / ${pyrometers.length}`;
   }
 
   function triggerPyrometerAction(targetPyrometer) {
@@ -339,6 +344,8 @@
 
   function update(dt) {
     if (state !== "playing") return;
+
+    elapsedTime += dt;
 
     if (shiftFlash > 0) shiftFlash = Math.max(0, shiftFlash - dt);
     if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
