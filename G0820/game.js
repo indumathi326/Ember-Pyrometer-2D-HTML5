@@ -7,6 +7,7 @@
   const retryBtn = document.getElementById("retryBtn");
   const overlayStart = document.getElementById("overlay-start");
   const overlayGameOver = document.getElementById("overlay-gameover");
+  const gameOverTitle = document.getElementById("gameover-title");
   const gameOverReason = document.getElementById("gameover-reason");
   const finalScoreEl = document.getElementById("final-score");
 
@@ -195,12 +196,18 @@
     overlayGameOver.classList.remove("active");
   }
 
-  function triggerGameOver(reason) {
-    state = "gameover";
+  function triggerResult(won, reason) {
+    state = won ? "won" : "gameover";
     updateHUD();
+    gameOverTitle.textContent = won ? "KILN REGULATED" : "CORE MELTDOWN";
+    gameOverTitle.style.color = won ? "#4dff9e" : "#ff5e42";
     gameOverReason.textContent = reason;
     finalScoreEl.textContent = String(score);
     overlayGameOver.classList.add("active");
+  }
+
+  function triggerGameOver(reason) {
+    triggerResult(false, reason);
   }
 
   function updateHUD() {
@@ -267,6 +274,10 @@
   window.addEventListener("keydown", (e) => {
     if (!keys[e.code]) {
       keys[e.code] = true;
+      if (e.code === "KeyR" && state !== "start") {
+        startGame();
+        return;
+      }
       handleActionKey(e.code);
     }
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
@@ -390,11 +401,9 @@
     }
 
     if (allRegulated) {
-      room += 1;
       score += 250;
-      player.invuln = 1.0;
-      buildRoom(room);
-      updateHUD();
+      triggerResult(true, `All ${pyrometers.length} kiln zones regulated without melting a fragile core!`);
+      return;
     }
 
     // Update dying charcoal drafts
