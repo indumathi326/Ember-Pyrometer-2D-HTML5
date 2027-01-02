@@ -28,7 +28,7 @@
 
   const LEVEL_CONSTRAINTS = {
     1: { pyrometerCount: 2, draftCount: 0, draftForceReposition: false, heatRate: 0.051 },
-    2: { pyrometerCount: 4, draftCount: 3, draftForceReposition: true, heatRate: 0.062 }
+    2: { pyrometerCount: 4, draftCount: 3, draftForceReposition: true, heatRate: 0.056 }
   };
 
   const FILAMENTS = [
