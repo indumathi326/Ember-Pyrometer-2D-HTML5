@@ -215,7 +215,7 @@
 
   function triggerPyrometerAction(targetPyrometer) {
     let matched = false;
-    if (targetPyrometer && !targetPyrometer.regulated) {
+    if (targetPyrometer && !targetPyrometer.regulated && targetPyrometer.state !== "completed") {
       if (targetPyrometer.targetIdx === filamentIndex) {
         targetPyrometer.regulated = true;
         targetPyrometer.state = "completed";
@@ -250,7 +250,10 @@
       }
     } else if (code === "KeyE" || code === "ShiftLeft" || code === "ShiftRight") {
       const nearby = pyrometers.find(
-        (p) => !p.regulated && Math.hypot(player.x - p.x, player.y - p.y) <= p.r + player.r + 16
+        (p) =>
+          !p.regulated &&
+          p.state !== "completed" &&
+          Math.hypot(player.x - p.x, player.y - p.y) <= player.r + p.r
       );
       triggerPyrometerAction(nearby || null);
     }
@@ -292,7 +295,10 @@
     if (state !== "playing") return;
     const pos = getCanvasPointerPos(e.clientX, e.clientY);
     const clicked = pyrometers.find(
-      (p) => !p.regulated && Math.hypot(pos.x - p.x, pos.y - p.y) <= p.r + 18
+      (p) =>
+        !p.regulated &&
+        p.state !== "completed" &&
+        Math.hypot(pos.x - p.x, pos.y - p.y) <= p.r
     );
     triggerPyrometerAction(clicked || null);
   });
@@ -365,7 +371,7 @@
         p.state = "completed";
       } else {
         allRegulated = false;
-        const nearPlayer = Math.hypot(player.x - p.x, player.y - p.y) <= p.r + player.r + 16;
+        const nearPlayer = Math.hypot(player.x - p.x, player.y - p.y) <= player.r + p.r;
         p.state = nearPlayer ? "selected" : "idle";
         // Temperature drift in Level 1+
         p.heat += dt * (0.045 + room * 0.006);
