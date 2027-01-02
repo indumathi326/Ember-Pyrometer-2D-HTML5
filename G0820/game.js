@@ -4,6 +4,7 @@
 
   const startBtn = document.getElementById("startBtn");
   const restartBtn = document.getElementById("restartBtn");
+  const nextBtn = document.getElementById("nextBtn");
   const retryBtn = document.getElementById("retryBtn");
   const overlayStart = document.getElementById("overlay-start");
   const overlayGameOver = document.getElementById("overlay-gameover");
@@ -96,29 +97,51 @@
   }
 
   function buildRoom(roomNum) {
-    platforms = [
-      // Outer bellows room walls
+    const baseWalls = [
       { x: 0, y: 0, w: W, h: WALL },
       { x: 0, y: H - WALL, w: W, h: WALL },
       { x: 0, y: 0, w: WALL, h: H },
-      { x: W - WALL, y: 0, w: WALL, h: H },
-      // Inner anvil & bellows ledges (960x540 playfield)
-      { x: 180, y: 150, w: 180, h: 20 },
-      { x: 600, y: 150, w: 180, h: 20 },
-      { x: 390, y: 260, w: 180, h: 20 },
-      { x: 180, y: 370, w: 180, h: 20 },
-      { x: 600, y: 370, w: 180, h: 20 }
+      { x: W - WALL, y: 0, w: WALL, h: H }
     ];
 
-    const spots = [
-      { x: 270, y: 118 },
-      { x: 690, y: 118 },
-      { x: 480, y: 228 },
-      { x: 270, y: 338 },
-      { x: 690, y: 338 }
-    ];
+    if (roomNum === 1) {
+      platforms = [
+        ...baseWalls,
+        // Level 1 introductory anvil & bellows ledges
+        { x: 180, y: 150, w: 180, h: 20 },
+        { x: 600, y: 150, w: 180, h: 20 },
+        { x: 390, y: 260, w: 180, h: 20 },
+        { x: 180, y: 370, w: 180, h: 20 },
+        { x: 600, y: 370, w: 180, h: 20 }
+      ];
+    } else {
+      platforms = [
+        ...baseWalls,
+        // Level 2 advanced bellows room layout
+        { x: 140, y: 135, w: 190, h: 20 },
+        { x: 630, y: 135, w: 190, h: 20 },
+        { x: 385, y: 215, w: 190, h: 20 },
+        { x: 140, y: 335, w: 190, h: 20 },
+        { x: 630, y: 335, w: 190, h: 20 },
+        { x: 385, y: 425, w: 190, h: 20 }
+      ];
+    }
 
-    const count = roomNum === 1 ? 2 : Math.min(3 + Math.floor((roomNum - 2) / 2), 5);
+    const spots =
+      roomNum === 1
+        ? [
+            { x: 270, y: 118 },
+            { x: 690, y: 118 }
+          ]
+        : [
+            { x: 235, y: 103 },
+            { x: 725, y: 103 },
+            { x: 235, y: 303 },
+            { x: 725, y: 303 },
+            { x: 480, y: 183 }
+          ];
+
+    const count = roomNum === 1 ? 2 : 4;
     const openingTargets = [0, 1, 2, 3, 0];
     const openingHeats = [0.2, 0.25, 0.2, 0.25, 0.2];
     pyrometers = [];
@@ -196,6 +219,28 @@
     overlayGameOver.classList.remove("active");
   }
 
+  function startNextLevel() {
+    room = 2;
+    gravityIndex = 0;
+    actionsUntilShift = 5;
+    shiftFlash = 0;
+    filamentIndex = 0;
+    particles = [];
+    for (const k in keys) keys[k] = false;
+
+    player.x = W / 2;
+    player.y = H - WALL - 30;
+    player.vx = 0;
+    player.vy = 0;
+    player.grounded = false;
+    player.invuln = 1.0;
+
+    buildRoom(room);
+    updateHUD();
+    state = "playing";
+    overlayGameOver.classList.remove("active");
+  }
+
   function triggerResult(won, reason) {
     state = won ? "won" : "gameover";
     updateHUD();
@@ -203,6 +248,7 @@
     gameOverTitle.style.color = won ? "#4dff9e" : "#ff5e42";
     gameOverReason.textContent = reason;
     finalScoreEl.textContent = String(score);
+    nextBtn.style.display = won && room === 1 ? "inline-block" : "none";
     overlayGameOver.classList.add("active");
   }
 
@@ -297,6 +343,7 @@
 
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
+  nextBtn.addEventListener("click", startNextLevel);
   retryBtn.addEventListener("click", startGame);
 
   function getCanvasPointerPos(clientX, clientY) {
