@@ -25,6 +25,8 @@
   const TARGET_STRIPE_MIN = 0.45;
   const TARGET_STRIPE_MAX = 0.65;
   const MELT_THRESHOLD = 0.92;
+  const prefersReducedMotion =
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const LEVEL_CONSTRAINTS = {
     1: { pyrometerCount: 2, draftCount: 0, draftForceReposition: false, heatRate: 0.051 },
@@ -166,6 +168,8 @@
         targetIdx: initialTargetIdx,
         heat: initialHeat, // 0..1 (1 = melt!)
         regulated: false,
+        successPulse: 0,
+        invalidShake: 0,
         resetValue: {
           x: s.x,
           y: s.y,
@@ -290,13 +294,19 @@
       if (targetPyrometer.targetIdx === filamentIndex) {
         targetPyrometer.regulated = true;
         targetPyrometer.state = "completed";
+        targetPyrometer.successPulse = 1.0;
         firstInteractionDone = true;
         score += 100 + Math.round((1 - targetPyrometer.heat) * 50);
-        spawnBurst(targetPyrometer.x, targetPyrometer.y, FILAMENTS[filamentIndex].color, 22);
+        if (!prefersReducedMotion) {
+          spawnBurst(targetPyrometer.x, targetPyrometer.y, FILAMENTS[filamentIndex].color, 22);
+        }
         matched = true;
       } else {
         targetPyrometer.heat = Math.min(1, targetPyrometer.heat + 0.12);
-        spawnBurst(targetPyrometer.x, targetPyrometer.y, "#ff3b2f", 10);
+        targetPyrometer.invalidShake = 1.0;
+        if (!prefersReducedMotion) {
+          spawnBurst(targetPyrometer.x, targetPyrometer.y, "#ff3b2f", 10);
+        }
       }
     }
 
@@ -445,6 +455,8 @@
     // Update pyrometers (fragile cores heat up over time, track idle/selected/completed)
     let allRegulated = true;
     for (const p of pyrometers) {
+      if (p.successPulse > 0) p.successPulse = Math.max(0, p.successPulse - dt * 2.2);
+      if (p.invalidShake > 0) p.invalidShake = Math.max(0, p.invalidShake - dt * 3.0);
       if (p.regulated) {
         p.state = "completed";
       } else {
@@ -559,14 +571,38 @@
       ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
     }
 
-    // Pyrometers (distinct idle, selected, and completed states)
+    // Pyrometers (distinct idle, selected, completed, and motion feedback states)
     for (const p of pyrometers) {
       const fil = FILAMENTS[p.targetIdx];
+      const shakeX =
+        !prefersReducedMotion && p.invalidShake > 0
+          ? Math.sin(p.invalidShake * Math.PI * 6) * 5 * p.invalidShake
+          : 0;
+      const drawX = p.x + shakeX;
+      const drawY = p.y;
       ctx.save();
+
+      if (p.state === "completed" || p.successPulse > 0) {
+        const ringR = p.r + 5 + (!prefersReducedMotion ? (1 - p.successPulse) * 8 : 0);
+        ctx.beginPath();
+        ctx.arc(drawX, drawY, ringR, 0, Math.PI * 2);
+        ctx.strokeStyle =
+          p.successPulse > 0 ? `rgba(77, 255, 158, ${0.4 + p.successPulse * 0.6})` : "rgba(77, 255, 158, 0.45)";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+
+      if (p.invalidShake > 0) {
+        ctx.beginPath();
+        ctx.arc(drawX, drawY, p.r + 6, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 46, 46, ${p.invalidShake})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
 
       if (p.state === "selected") {
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r + 7, 0, Math.PI * 2);
+        ctx.arc(drawX, drawY, p.r + 7, 0, Math.PI * 2);
         ctx.strokeStyle = "#fff2cc";
         ctx.lineWidth = 2;
         ctx.setLineDash([5, 4]);
@@ -575,12 +611,12 @@
       }
 
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.arc(drawX, drawY, p.r, 0, Math.PI * 2);
       ctx.fillStyle =
         p.state === "completed" ? "#1f3327" : p.state === "selected" ? "#36221b" : "#261814";
       ctx.fill();
       ctx.lineWidth = p.state === "selected" ? 4 : 3;
-      ctx.strokeStyle = p.state === "completed" ? "#4dff9e" : fil.color;
+      ctx.strokeStyle = p.invalidShake > 0 ? "#ff2e2e" : p.state === "completed" ? "#4dff9e" : fil.color;
       ctx.stroke();
 
       // Temperature drift arc, target stripe, and separate melt threshold
@@ -589,24 +625,24 @@
         const tStart = -Math.PI / 2 + Math.PI * 2 * TARGET_STRIPE_MIN;
         const tEnd = -Math.PI / 2 + Math.PI * 2 * TARGET_STRIPE_MAX;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r - 6, tStart, tEnd);
+        ctx.arc(drawX, drawY, p.r - 6, tStart, tEnd);
         ctx.strokeStyle = "rgba(77, 255, 158, 0.55)";
         ctx.lineWidth = 6;
         ctx.stroke();
 
         // Current temperature drift arc
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r - 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, p.heat));
+        ctx.arc(drawX, drawY, p.r - 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, p.heat));
         ctx.strokeStyle = p.heat > 0.75 ? "#ff2e2e" : "#ffd27d";
         ctx.lineWidth = 3;
         ctx.stroke();
 
         // Separate melt threshold tick
         const meltAngle = -Math.PI / 2 + Math.PI * 2 * MELT_THRESHOLD;
-        const mx1 = p.x + Math.cos(meltAngle) * (p.r - 10);
-        const my1 = p.y + Math.sin(meltAngle) * (p.r - 10);
-        const mx2 = p.x + Math.cos(meltAngle) * (p.r - 2);
-        const my2 = p.y + Math.sin(meltAngle) * (p.r - 2);
+        const mx1 = drawX + Math.cos(meltAngle) * (p.r - 10);
+        const my1 = drawY + Math.sin(meltAngle) * (p.r - 10);
+        const mx2 = drawX + Math.cos(meltAngle) * (p.r - 2);
+        const my2 = drawY + Math.sin(meltAngle) * (p.r - 2);
         ctx.beginPath();
         ctx.moveTo(mx1, my1);
         ctx.lineTo(mx2, my2);
@@ -619,8 +655,8 @@
       ctx.font = "700 14px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = p.state === "completed" ? "#4dff9e" : fil.color;
-      ctx.fillText(p.state === "completed" ? "✓" : fil.symbol, p.x, p.y + 1);
+      ctx.fillStyle = p.invalidShake > 0 ? "#ff2e2e" : p.state === "completed" ? "#4dff9e" : fil.color;
+      ctx.fillText(p.state === "completed" ? "✓" : fil.symbol, drawX, drawY + 1);
       ctx.restore();
     }
 
