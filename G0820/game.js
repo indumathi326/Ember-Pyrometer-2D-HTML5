@@ -1,0 +1,477 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const startBtn = document.getElementById("startBtn");
+  const restartBtn = document.getElementById("restartBtn");
+  const overlayStart = document.getElementById("overlay-start");
+  const overlayGameOver = document.getElementById("overlay-gameover");
+  const gameOverReason = document.getElementById("gameover-reason");
+  const finalScoreEl = document.getElementById("final-score");
+
+  const hudRoom = document.getElementById("hud-room");
+  const hudScore = document.getElementById("hud-score");
+  const hudGravity = document.getElementById("hud-gravity");
+  const hudFilament = document.getElementById("hud-filament");
+  const hudCores = document.getElementById("hud-cores");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const WALL = 28;
+
+  const FILAMENTS = [
+    { name: "CRIMSON", color: "#ff4d38", glow: "rgba(255, 77, 56, 0.5)" },
+    { name: "AMBER", color: "#ffb833", glow: "rgba(255, 184, 51, 0.5)" },
+    { name: "COBALT", color: "#4cc9ff", glow: "rgba(76, 201, 255, 0.5)" },
+    { name: "EMERALD", color: "#4dff9e", glow: "rgba(77, 255, 158, 0.5)" }
+  ];
+
+  // 0: Down, 1: Left, 2: Up, 3: Right (90 deg clockwise each step)
+  const GRAVITY_DIRS = [
+    { name: "DOWN", gx: 0, gy: 1, rx: 1, ry: 0 },
+    { name: "LEFT", gx: -1, gy: 0, rx: 0, ry: 1 },
+    { name: "UP", gx: 0, gy: -1, rx: -1, ry: 0 },
+    { name: "RIGHT", gx: 1, gy: 0, rx: 0, ry: -1 }
+  ];
+
+  const keys = {};
+  let state = "start"; // "start" | "playing" | "gameover"
+  let lastTime = 0;
+
+  let room = 1;
+  let score = 0;
+  let gravityIndex = 0;
+  let actionsUntilShift = 5;
+  let shiftFlash = 0;
+  let filamentIndex = 0;
+
+  const player = {
+    x: W / 2,
+    y: H / 2,
+    vx: 0,
+    vy: 0,
+    r: 14,
+    grounded: false,
+    invuln: 0
+  };
+
+  let platforms = [];
+  let pyrometers = [];
+  let drafts = [];
+  let particles = [];
+
+  function registerAction() {
+    actionsUntilShift -= 1;
+    if (actionsUntilShift <= 0) {
+      gravityIndex = (gravityIndex + 1) % 4;
+      actionsUntilShift = 5;
+      shiftFlash = 0.6;
+      spawnBurst(player.x, player.y, "#ffb347", 18);
+    }
+  }
+
+  function spawnBurst(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 40 + Math.random() * 140;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 0.35 + Math.random() * 0.35,
+        maxLife: 0.7,
+        color,
+        size: 2 + Math.random() * 3
+      });
+    }
+  }
+
+  function buildRoom(roomNum) {
+    platforms = [
+      // Outer bellows room walls
+      { x: 0, y: 0, w: W, h: WALL },
+      { x: 0, y: H - WALL, w: W, h: WALL },
+      { x: 0, y: 0, w: WALL, h: H },
+      { x: W - WALL, y: 0, w: WALL, h: H },
+      // Inner anvil & bellows ledges
+      { x: 170, y: 170, w: 170, h: 20 },
+      { x: 560, y: 170, w: 170, h: 20 },
+      { x: 365, y: 290, w: 170, h: 20 },
+      { x: 170, y: 410, w: 170, h: 20 },
+      { x: 560, y: 410, w: 170, h: 20 }
+    ];
+
+    const spots = [
+      { x: 255, y: 138 },
+      { x: 645, y: 138 },
+      { x: 450, y: 258 },
+      { x: 255, y: 378 },
+      { x: 645, y: 378 }
+    ];
+
+    const count = Math.min(3 + Math.floor((roomNum - 1) / 2), 5);
+    pyrometers = [];
+    for (let i = 0; i < count; i++) {
+      const s = spots[i];
+      pyrometers.push({
+        x: s.x,
+        y: s.y,
+        r: 22,
+        targetIdx: Math.floor(Math.random() * FILAMENTS.length),
+        heat: 0.15 + Math.random() * 0.2, // 0..1 (1 = melt!)
+        regulated: false
+      });
+    }
+
+    const draftCount = 2 + Math.min(roomNum, 5);
+    drafts = [];
+    for (let i = 0; i < draftCount; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 75 + roomNum * 12 + Math.random() * 35;
+      drafts.push({
+        x: 120 + Math.random() * (W - 240),
+        y: 120 + Math.random() * (H - 240),
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        r: 18,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+  }
+
+  function resetGame() {
+    room = 1;
+    score = 0;
+    gravityIndex = 0;
+    actionsUntilShift = 5;
+    shiftFlash = 0;
+    filamentIndex = 0;
+    particles = [];
+
+    player.x = W / 2;
+    player.y = H - WALL - 30;
+    player.vx = 0;
+    player.vy = 0;
+    player.grounded = false;
+    player.invuln = 0.8;
+
+    buildRoom(room);
+    updateHUD();
+  }
+
+  function startGame() {
+    resetGame();
+    state = "playing";
+    overlayStart.classList.remove("active");
+    overlayGameOver.classList.remove("active");
+  }
+
+  function triggerGameOver(reason) {
+    state = "gameover";
+    gameOverReason.textContent = reason;
+    finalScoreEl.textContent = String(score);
+    overlayGameOver.classList.add("active");
+  }
+
+  function updateHUD() {
+    hudRoom.textContent = String(room);
+    hudScore.textContent = String(score);
+    hudGravity.textContent = `${GRAVITY_DIRS[gravityIndex].name} (${actionsUntilShift})`;
+
+    const fil = FILAMENTS[filamentIndex];
+    hudFilament.textContent = fil.name;
+    hudFilament.style.borderColor = fil.color;
+    hudFilament.style.color = fil.color;
+
+    const activeCores = pyrometers.filter((p) => !p.regulated).length;
+    hudCores.textContent = `${activeCores} / ${pyrometers.length}`;
+  }
+
+  function handleActionKey(code) {
+    if (state !== "playing") return;
+
+    if (code === "KeyW" || code === "ArrowUp" || code === "Space") {
+      if (player.grounded) {
+        const g = GRAVITY_DIRS[gravityIndex];
+        player.vx -= g.gx * 420;
+        player.vy -= g.gy * 420;
+        player.grounded = false;
+        registerAction();
+        updateHUD();
+      }
+    } else if (code === "KeyE" || code === "ShiftLeft" || code === "ShiftRight") {
+      // Check if near a pyrometer to match; otherwise cycle filament color
+      let matched = false;
+      for (const p of pyrometers) {
+        if (p.regulated) continue;
+        const dx = player.x - p.x;
+        const dy = player.y - p.y;
+        if (Math.hypot(dx, dy) <= p.r + player.r + 16) {
+          if (p.targetIdx === filamentIndex) {
+            p.regulated = true;
+            score += 100 + Math.round((1 - p.heat) * 50);
+            spawnBurst(p.x, p.y, FILAMENTS[filamentIndex].color, 22);
+            matched = true;
+            break;
+          } else {
+            // Wrong filament spikes heat slightly
+            p.heat = Math.min(1, p.heat + 0.12);
+            spawnBurst(p.x, p.y, "#ff3b2f", 10);
+          }
+        }
+      }
+
+      if (!matched) {
+        filamentIndex = (filamentIndex + 1) % FILAMENTS.length;
+      }
+      registerAction();
+      updateHUD();
+    }
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (!keys[e.code]) {
+      keys[e.code] = true;
+      handleActionKey(e.code);
+    }
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+      e.preventDefault();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys[e.code] = false;
+  });
+
+  startBtn.addEventListener("click", startGame);
+  restartBtn.addEventListener("click", startGame);
+
+  function resolveCollisions() {
+    const g = GRAVITY_DIRS[gravityIndex];
+    player.grounded = false;
+
+    for (const plat of platforms) {
+      const closestX = Math.max(plat.x, Math.min(player.x, plat.x + plat.w));
+      const closestY = Math.max(plat.y, Math.min(player.y, plat.y + plat.h));
+      const dx = player.x - closestX;
+      const dy = player.y - closestY;
+      const distSq = dx * dx + dy * dy;
+
+      if (distSq < player.r * player.r) {
+        const dist = Math.sqrt(distSq) || 0.001;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const overlap = player.r - dist;
+
+        player.x += nx * overlap;
+        player.y += ny * overlap;
+
+        const vn = player.vx * nx + player.vy * ny;
+        if (vn < 0) {
+          player.vx -= vn * nx;
+          player.vy -= vn * ny;
+        }
+
+        // Grounded if normal opposes gravity
+        if (nx * g.gx + ny * g.gy < -0.6) {
+          player.grounded = true;
+        }
+      }
+    }
+  }
+
+  function update(dt) {
+    if (state !== "playing") return;
+
+    if (shiftFlash > 0) shiftFlash = Math.max(0, shiftFlash - dt);
+    if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
+
+    const g = GRAVITY_DIRS[gravityIndex];
+    const moveDir =
+      (keys["KeyD"] || keys["ArrowRight"] ? 1 : 0) -
+      (keys["KeyA"] || keys["ArrowLeft"] ? 1 : 0);
+
+    // Apply movement along tangent to current gravity
+    const targetSpeed = moveDir * 250;
+    const tangentVel = player.vx * g.rx + player.vy * g.ry;
+    const normalVel = player.vx * g.gx + player.vy * g.gy;
+
+    const newTangent = tangentVel + (targetSpeed - tangentVel) * Math.min(1, dt * 12);
+    const newNormal = normalVel + 920 * dt;
+
+    player.vx = g.rx * newTangent + g.gx * newNormal;
+    player.vy = g.ry * newTangent + g.gy * newNormal;
+
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+
+    resolveCollisions();
+
+    // Update pyrometers (fragile cores heat up over time)
+    let allRegulated = true;
+    for (const p of pyrometers) {
+      if (!p.regulated) {
+        allRegulated = false;
+        p.heat += dt * (0.045 + room * 0.006);
+        if (p.heat >= 1) {
+          triggerGameOver("A fragile kiln core melted under unregulated heat!");
+          return;
+        }
+      }
+    }
+
+    if (allRegulated) {
+      room += 1;
+      score += 250;
+      player.invuln = 1.0;
+      buildRoom(room);
+      updateHUD();
+    }
+
+    // Update dying charcoal drafts
+    for (const d of drafts) {
+      d.phase += dt * 4;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+
+      if (d.x - d.r < WALL || d.x + d.r > W - WALL) {
+        d.vx *= -1;
+        d.x = Math.max(WALL + d.r, Math.min(W - WALL - d.r, d.x));
+      }
+      if (d.y - d.r < WALL || d.y + d.r > H - WALL) {
+        d.vy *= -1;
+        d.y = Math.max(WALL + d.r, Math.min(H - WALL - d.r, d.y));
+      }
+
+      if (player.invuln <= 0) {
+        const dist = Math.hypot(player.x - d.x, player.y - d.y);
+        if (dist < player.r + d.r - 4) {
+          triggerGameOver("You were caught in a dying charcoal draft!");
+          return;
+        }
+      }
+    }
+
+    // Update particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+
+    updateHUD();
+  }
+
+  function draw() {
+    // Blacksmith bellows room background
+    ctx.fillStyle = "#17100d";
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle hearth grid
+    ctx.strokeStyle = "rgba(255, 130, 60, 0.06)";
+    ctx.lineWidth = 1;
+    for (let x = WALL; x < W - WALL; x += 45) {
+      ctx.beginPath();
+      ctx.moveTo(x, WALL);
+      ctx.lineTo(x, H - WALL);
+      ctx.stroke();
+    }
+    for (let y = WALL; y < H - WALL; y += 45) {
+      ctx.beginPath();
+      ctx.moveTo(WALL, y);
+      ctx.lineTo(W - WALL, y);
+      ctx.stroke();
+    }
+
+    if (shiftFlash > 0) {
+      ctx.fillStyle = `rgba(255, 179, 71, ${shiftFlash * 0.22})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // Platforms & walls
+    for (const plat of platforms) {
+      ctx.fillStyle = "#3b241a";
+      ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+      ctx.strokeStyle = "#6e4432";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(plat.x, plat.y, plat.w, plat.h);
+    }
+
+    // Pyrometers
+    for (const p of pyrometers) {
+      const fil = FILAMENTS[p.targetIdx];
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = p.regulated ? "#1f3327" : "#261814";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = p.regulated ? "#4dff9e" : fil.color;
+      ctx.stroke();
+
+      // Core heat ring
+      if (!p.regulated) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r - 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.heat);
+        ctx.strokeStyle = p.heat > 0.75 ? "#ff2e2e" : "#ffd27d";
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
+
+      // Center filament dot
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = p.regulated ? "#4dff9e" : fil.color;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Dying charcoal drafts
+    for (const d of drafts) {
+      const pulse = 1 + Math.sin(d.phase) * 0.14;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r * pulse, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(60, 52, 50, 0.75)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 95, 45, 0.65)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Particles
+    for (const pt of particles) {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+    }
+    ctx.globalAlpha = 1;
+
+    // Player
+    const activeFil = FILAMENTS[filamentIndex];
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+    ctx.fillStyle = player.invuln > 0 && Math.floor(player.invuln * 12) % 2 === 0 ? "#ffffff" : "#f4d7b7";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = activeFil.color;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function loop(timestamp) {
+    const dt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0);
+    lastTime = timestamp;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  resetGame();
+  requestAnimationFrame(loop);
+})();
