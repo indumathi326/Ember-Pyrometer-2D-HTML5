@@ -250,9 +250,14 @@
   }
 
   function triggerResult(won, reason) {
+    if (state === "won" || state === "gameover") return;
     state = won ? "won" : "gameover";
     updateHUD();
-    gameOverTitle.textContent = won ? "KILN REGULATED" : "CORE MELTDOWN";
+    gameOverTitle.textContent = won
+      ? room === 2
+        ? "FORGE MASTERED"
+        : "KILN REGULATED"
+      : "CORE MELTDOWN";
     gameOverTitle.style.color = won ? "#4dff9e" : "#ff5e42";
     gameOverReason.textContent = reason;
     finalScoreEl.textContent = String(score);
@@ -458,7 +463,11 @@
 
     if (allRegulated) {
       score += 250;
-      triggerResult(true, `All ${pyrometers.length} kiln zones regulated without melting a fragile core!`);
+      const winMsg =
+        room === 2
+          ? `All ${pyrometers.length} kiln zones in Level 2 regulated without melting a fragile core!`
+          : `All ${pyrometers.length} kiln zones regulated without melting a fragile core!`;
+      triggerResult(true, winMsg);
       return;
     }
 
